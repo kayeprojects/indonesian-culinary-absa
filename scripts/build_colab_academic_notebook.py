@@ -7,7 +7,7 @@ Generates the clean, academic, 100% Colab-portable notebook covering E01–E32:
   - E21–E25: Transfer Learning (IndoBERTweet Full FT, max_length=128)
   - E26–E30: Efficient Transfer Learning (IndoBERTweet + LoRA, r=8, max_length=128)
   - E31:     Optimization Study (Full FT, max_length=256, BERT_Trial_01–03)
-  - E32:     LoRA / RS-LoRA Optimization (max_length=256, q/k/v/dense, label smoothing)
+  - E32:     Standard LoRA FP32 Optimization (max_length=256, linear warmup)
 
 Output:
   - notebooks/ABSA Culinary Reviews based On Google Maps Review (Machine Learning Project).ipynb
@@ -58,7 +58,7 @@ Notebook ini merupakan runner eksperimen utama berbasis **Google Colab (GPU T4 /
 - **Empat kelas sentimen:** `positive`, `neutral`, `negative`, `others`.
 - **Tujuan optimasi eksperimen:**
   1. Meningkatkan **Accuracy**, **Macro-F1**, dan **Weighted-F1** secara berkelanjutan melalui perbaikan panjang konteks, kapasitas adaptasi parameter, regularisasi, dan *tuning* berbasis *validation set*.
-  2. Mengoptimalkan adaptasi parameter-efisien **LoRA / RS-LoRA (*Rank-Stabilized Low-Rank Adaptation*)** berbasis `PEFT` agar melampaui *baseline* maupun *Full Fine-Tuning* pada *held-out test set* (`n = 1.727`).
+  2. Mengoptimalkan adaptasi parameter-efisien **standard LoRA FP32** berbasis `PEFT` agar melampaui *baseline* maupun *Full Fine-Tuning* pada *held-out test set* (`n = 1.727`).
 
 ### 1.2 Matriks 32 Eksperimen
 | Rentang ID | Keluarga Model | Representasi / Adaptasi | Kondisi Data | Jumlah |
@@ -68,7 +68,7 @@ Notebook ini merupakan runner eksperimen utama berbasis **Google Colab (GPU T4 /
 | `E21–E25` | IndoBERTweet Full FT | BERT Tokenizer (`max_len=128`) | Original + 4 Augmentasi | 5 |
 | `E26–E30` | IndoBERTweet + LoRA | `r=8, α=16, q/v` (`max_len=128`) | Original + 4 Augmentasi | 5 |
 | `E31` | IndoBERTweet Optimized (Full FT) | `BERT_Trial_01–03` (`max_len=256`) | Original / Relabel Train | 1 |
-| **`E32`** | **IndoBERTweet + RS-LoRA Optimized** | **`r=16/32, q/k/v/dense, label smoothing` (`max_len=256`)** | **Original** | **1** |
+| **`E32`** | **IndoBERTweet + LoRA FP32 Optimized** | **`r=8/16, q/v atau q/k/v atau encoder linear, FP32` (`max_len=256`)** | **Original** | **1** |
 
 > **Prinsip Reproduksibilitas:** Seluruh checkpoint dan cache dimuat otomatis apabila `FORCE_RETRAIN = False`. Dataset *validation* dan *test* tidak pernah dimodifikasi ataupun diaugmentasi.
 """))
@@ -1034,32 +1034,66 @@ else:
 # BAB 6.6 — PENINGKATAN PERFORMA MODEL BERBASIS LoRA / RS-LoRA (E32)
 # ===========================================================================
 cells.append(md("""
-### 6.6 Peningkatan Performa Model Berbasis LoRA / RS-LoRA (`E32` — *IndoBERTweet + LoRA Optimized*)
+### 6.6 Evaluasi ulang LoRA E32 dengan FP32
 
-Pada `E26`, konfigurasi LoRA awal (`max_length=128`, `r=8`, hanya `query` & `value`) mencapai Accuracy **`77,71%`** dan Macro-F1 **`71,24%`**, sementara `E31` (*Full Fine-Tuning*, `max_length=256`) mencapai Accuracy **`80,49%`** dan Macro-F1 **`75,45%`**. Eksperimen **`E32`** difokuskan untuk mendorong peningkatan akurasi dan Macro-F1 setinggi mungkin dengan pendekatan adaptasi parameter-efisien tanpa membatasi eksplorasi pada satu angka batas minimum:
-- **Perbaikan panjang konteks:** `max_length=256` (menurunkan pemotongan token dari `7,72%` ke `0,69%`).
-- **Stabilitas rank & kapasitas adaptasi lebih kaya:** **RS-LoRA (`use_rslora=True`)** pada `target_modules=["query", "key", "value", "dense"]` ditambah `modules_to_save=["classifier"]`.
-- **Regularisasi & penjadwalan *learning rate*:** *cosine scheduler* (`warmup_ratio=0.1`), `gradient clipping = 1.0`, variasi `weight_decay`, serta eksperimen `label_smoothing` melalui `nn.CrossEntropyLoss`.
-- **Tiga trial terpandu validasi (tanpa menyentuh test set):**
-  - `E32_Trial_A`: `r=16`, `lora_alpha=32`, `use_rslora=True`, `lr=3e-4`, `weight_decay=0.01`, `label_smoothing=0.05`, `epochs=10`, `patience=3`.
-  - `E32_Trial_B`: `r=32`, `lora_alpha=64`, `use_rslora=True`, `lr=2e-4`, `weight_decay=0.01`, `label_smoothing=0.05`, `epochs=10`, `patience=3`.
-  - `E32_Trial_C`: `r=32`, `lora_alpha=64`, `use_rslora=True`, `lr=1.5e-4`, `weight_decay=0.02`, `label_smoothing=0.0`, `epochs=12`, `patience=3`.
-- **Dukungan perangkat:** Otomatis memakai **FP16 AMP** pada Colab GPU T4, atau langkah **XLA** bila dijalankan pada Colab TPU.
-- **Penyimpanan:** Adapter terbaik, tokenizer, dan `results.json` disimpan ke `lora_results/final/E32/` agar langsung terbaca oleh dashboard (`inference.py`) dan terdaftar di `deployment_models/model_registry.json`.
+Output run sebelumnya memperlihatkan collapse satu kelas pada ketiga trial. Run ini memakai standard LoRA (`use_rslora=False`, alpha/r=2), FP32, warmup 0.1, scheduler linear, batch 16, panjang 256, 10 epoch dan patience 3. Tujuannya mengevaluasi stabilitas serta target accuracy 80%; pencapaian target harus diukur setelah pelatihan.
+
+| Trial | Rank / alpha | Target | Learning rate |
+|---|---|---|---|
+| A | 8 / 16 | query, value | 5e-4 |
+| B | 16 / 32 | query, key, value | 2.5e-4 |
+| C | 16 / 32 | query, key, value, dense pada encoder saja | 1e-4 |
+
+Semua trial memakai dropout 0.1, weight decay 0.01, tanpa label smoothing. Trial A mengadopsi rank dan target E26, tetapi perubahan panjang konteks, jadwal pelatihan, dan jumlah epoch membuatnya bukan ablasi satu variabel yang ketat. Perubahan antartial juga mencakup lebih dari satu faktor, sehingga hasilnya merupakan perbandingan konfigurasi.
+
+Checkpoint protokol lama otomatis diabaikan. Pemilihan checkpoint hanya memakai validation Macro-F1 dan accuracy sebagai pemecah seri. Promosi memerlukan validation Macro-F1 >= 0.65. Test hanya dievaluasi sekali pada checkpoint terpilih, tanpa dipakai untuk menyetel konfigurasi atau menentukan promosi. Jika seluruh trial gagal melewati batas, sel berhenti sebelum evaluasi test dan ekspor final. Riwayat, distribusi prediksi validation, dan alasan berhenti tersimpan di `E32_runs/<run_id>/`. Nilai loss/gradien/logits yang tidak finite serta prediksi satu kelas menghentikan trial. Versi final sebelumnya diarsipkan saat promosi berhasil.
+
+Untuk rerun di Colab T4, biarkan `FORCE_RETRAIN=False` dan `FORCE_RETRAIN_E32=False`. Cache E32 lama tetap ditolak otomatis oleh versi protokol. Set `FORCE_RETRAIN_E32=True` hanya untuk mengulang protokol baru yang sudah valid.
+
 """))
 
 cells.append(code(r"""
+import math
+from datetime import datetime, timezone
+from uuid import uuid4
+
+E32_PROTOCOL = "standard-lora-fp32-linear-v2"
+E32_MIN_VAL_F1 = 0.65
 e32_dir = LORA_FINAL_DIR / "E32"
+
+def e32_cache_is_eligible(payload, directory):
+    result = payload.get("result", {})
+    score = result.get("best_val_f1", -1.0)
+    return (
+        payload.get("protocol_version") == E32_PROTOCOL
+        and payload.get("promotion_status") == "validated"
+        and isinstance(score, (float, int))
+        and math.isfinite(score)
+        and score >= E32_MIN_VAL_F1
+        and (directory / "adapter_config.json").is_file()
+        and any((directory / name).is_file() for name in
+                ("adapter_model.safetensors", "adapter_model.bin"))
+    )
 e32_result_path = e32_dir / "results.json"
 result_e32 = None
 e32_saved_payload = None
 
 if e32_result_path.is_file() and not FORCE_RETRAIN and not FORCE_RETRAIN_E32:
-    e32_saved_payload = json.loads(e32_result_path.read_text(encoding="utf-8"))
-    result_e32 = e32_saved_payload["result"]
-    print(f"E32 dimuat dari checkpoint: {e32_result_path}")
-    print(f"  Test Acc={result_e32['accuracy']:.4f} | Macro-F1={result_e32['macro_f1']:.4f} | Weighted-F1={result_e32['weighted_f1']:.4f}")
-elif TORCH_OK:
+    try:
+        candidate = json.loads(e32_result_path.read_text(encoding="utf-8"))
+        if e32_cache_is_eligible(candidate, e32_dir):
+            e32_saved_payload = candidate
+            result_e32 = candidate["result"]
+            print(f"E32 valid dimuat dari checkpoint: {e32_result_path}")
+        else:
+            print("Checkpoint E32 lama/tidak memenuhi protokol diabaikan. E32 akan dilatih ulang.")
+    except (ValueError, TypeError, AttributeError) as exc:
+        print(f"Checkpoint E32 tidak dapat digunakan: {exc}. Melatih ulang.")
+
+if result_e32 is None and not TORCH_OK:
+    raise RuntimeError("PyTorch belum tersedia. Jalankan sel instalasi sebelum E32.")
+
+if result_e32 is None and TORCH_OK:
     import torch.nn as nn
     from torch.utils.data import DataLoader, Dataset
     from tqdm.auto import tqdm
@@ -1067,7 +1101,7 @@ elif TORCH_OK:
         AutoConfig,
         AutoModelForSequenceClassification,
         AutoTokenizer,
-        get_cosine_schedule_with_warmup,
+        get_linear_schedule_with_warmup,
         set_seed,
     )
     from peft import LoraConfig, TaskType, get_peft_model
@@ -1075,50 +1109,16 @@ elif TORCH_OK:
     if DEVICE_KIND == "cpu":
         print("PERINGATAN: E32 dijalankan di CPU. Disarankan gunakan Google Colab GPU T4 atau TPU.")
 
+    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:8]
+    run_dir = LORA_ROOT / "E32_runs" / run_id
+    run_dir.mkdir(parents=True, exist_ok=False)
     E32_MAX_LEN = 256
     E32_BS = 16
     E32_EVAL_BS = 64
     E32_WARMUP = 0.1
     E32_PATIENCE = 3
 
-    E32_TRIALS = [
-        {
-            "trial_name": "E32_Trial_A",
-            "r": 16,
-            "lora_alpha": 32,
-            "use_rslora": True,
-            "lora_dropout": 0.1,
-            "target_modules": ["query", "key", "value", "dense"],
-            "lr": 3e-4,
-            "weight_decay": 0.01,
-            "label_smoothing": 0.05,
-            "epochs": 10,
-        },
-        {
-            "trial_name": "E32_Trial_B",
-            "r": 32,
-            "lora_alpha": 64,
-            "use_rslora": True,
-            "lora_dropout": 0.1,
-            "target_modules": ["query", "key", "value", "dense"],
-            "lr": 2e-4,
-            "weight_decay": 0.01,
-            "label_smoothing": 0.05,
-            "epochs": 10,
-        },
-        {
-            "trial_name": "E32_Trial_C",
-            "r": 32,
-            "lora_alpha": 64,
-            "use_rslora": True,
-            "lora_dropout": 0.1,
-            "target_modules": ["query", "key", "value", "dense"],
-            "lr": 1.5e-4,
-            "weight_decay": 0.02,
-            "label_smoothing": 0.0,
-            "epochs": 12,
-        },
-    ]
+    E32_TRIALS = [{'trial_name': 'E32_Trial_A', 'r': 8, 'lora_alpha': 16, 'use_rslora': False, 'lora_dropout': 0.1, 'target_modules': ['query', 'value'], 'exclude_pooler': False, 'lr': 0.0005, 'weight_decay': 0.01, 'label_smoothing': 0.0, 'epochs': 10}, {'trial_name': 'E32_Trial_B', 'r': 16, 'lora_alpha': 32, 'use_rslora': False, 'lora_dropout': 0.1, 'target_modules': ['query', 'key', 'value'], 'exclude_pooler': False, 'lr': 0.00025, 'weight_decay': 0.01, 'label_smoothing': 0.0, 'epochs': 10}, {'trial_name': 'E32_Trial_C', 'r': 16, 'lora_alpha': 32, 'use_rslora': False, 'lora_dropout': 0.1, 'target_modules': ['query', 'key', 'value', 'dense'], 'exclude_pooler': True, 'lr': 0.0001, 'weight_decay': 0.01, 'label_smoothing': 0.0, 'epochs': 10}]
 
     e32_tokenizer = AutoTokenizer.from_pretrained(BERT_MODEL_NAME)
 
@@ -1161,8 +1161,9 @@ elif TORCH_OK:
         for batch in loader:
             labels = batch["labels"].to(DEVICE)
             inputs = {k: v.to(DEVICE) for k, v in batch.items() if k != "labels"}
-            with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=(DEVICE_KIND == "cuda")):
-                logits = model(**inputs).logits
+            logits = model(**inputs).logits
+            if not torch.isfinite(logits).all():
+                raise FloatingPointError("Non-finite evaluation logits")
             preds = logits.argmax(dim=-1)
             y_t.extend(labels.cpu().tolist())
             y_p.extend(preds.cpu().tolist())
@@ -1191,6 +1192,12 @@ elif TORCH_OK:
         base_mdl = AutoModelForSequenceClassification.from_pretrained(
             BERT_MODEL_NAME, config=base_cfg
         )
+        targets = tcfg["target_modules"]
+        if tcfg["exclude_pooler"]:
+            targets = [name for name, module in base_mdl.named_modules()
+                       if ".encoder.layer." in name and isinstance(module, nn.Linear)
+                       and name.rsplit(".", 1)[-1] in targets]
+            assert len(targets) == 72 and not any("pooler" in name for name in targets)
         peft_cfg = LoraConfig(
             task_type=TaskType.SEQ_CLS,
             inference_mode=False,
@@ -1198,11 +1205,11 @@ elif TORCH_OK:
             lora_alpha=tcfg["lora_alpha"],
             use_rslora=tcfg["use_rslora"],
             lora_dropout=tcfg["lora_dropout"],
-            target_modules=tcfg["target_modules"],
+            target_modules=targets,
             modules_to_save=["classifier"],
             bias="none",
         )
-        mdl = get_peft_model(base_mdl, peft_cfg).to(DEVICE)
+        mdl = get_peft_model(base_mdl, peft_cfg).float().to(DEVICE)
         trainable_p = sum(p.numel() for p in mdl.parameters() if p.requires_grad)
         total_p = sum(p.numel() for p in mdl.parameters())
         print(f"  Trainable params: {trainable_p:,} / {total_p:,} ({trainable_p / total_p * 100:.2f}%)")
@@ -1211,13 +1218,15 @@ elif TORCH_OK:
         opt = torch.optim.AdamW(mdl.parameters(), lr=tcfg["lr"], weight_decay=tcfg["weight_decay"])
         total_steps = len(dl_tr_32) * tcfg["epochs"]
         warmup_steps = int(E32_WARMUP * total_steps)
-        sched = get_cosine_schedule_with_warmup(opt, warmup_steps, total_steps)
-        scaler = torch.amp.GradScaler("cuda", enabled=(DEVICE_KIND == "cuda"))
+        sched = get_linear_schedule_with_warmup(opt, warmup_steps, total_steps)
+        assert all(p.dtype == torch.float32 for p in mdl.parameters() if p.requires_grad)
+        print(f"  Standard LoRA scaling={tcfg['lora_alpha'] / tcfg['r']:.2f}; FP32; linear scheduler")
 
         t0 = time.perf_counter()
         best_val_f1, best_val_acc, best_ep, pat_cnt = -1.0, -1.0, 0, 0
         history = []
-        trial_dir = LORA_ROOT / tcfg["trial_name"]
+        stop_reason = "completed"
+        trial_dir = run_dir / tcfg["trial_name"]
         trial_dir.mkdir(parents=True, exist_ok=True)
 
         for ep in range(1, tcfg["epochs"] + 1):
@@ -1227,33 +1236,49 @@ elif TORCH_OK:
                 labels = batch["labels"].to(DEVICE)
                 inputs = {k: v.to(DEVICE) for k, v in batch.items() if k != "labels"}
                 opt.zero_grad()
-                with torch.autocast(device_type="cuda", dtype=torch.float16, enabled=(DEVICE_KIND == "cuda")):
-                    logits = mdl(**inputs).logits
-                    loss = criterion(logits, labels)
+                logits = mdl(**inputs).logits
+                loss = criterion(logits, labels)
+                if not torch.isfinite(loss):
+                    stop_reason = "non_finite_loss"
+                    break
+                loss.backward()
+                grad_norm = torch.nn.utils.clip_grad_norm_(mdl.parameters(), 1.0)
+                if not torch.isfinite(grad_norm):
+                    stop_reason = "non_finite_gradient"
+                    break
                 if use_xla:
-                    loss.backward()
-                    torch.nn.utils.clip_grad_norm_(mdl.parameters(), 1.0)
                     xm.optimizer_step(opt)
                 else:
-                    scaler.scale(loss).backward()
-                    scaler.unscale_(opt)
-                    torch.nn.utils.clip_grad_norm_(mdl.parameters(), 1.0)
-                    scaler.step(opt)
-                    scaler.update()
+                    opt.step()
                 sched.step()
                 running_loss += float(loss.item())
 
+            if stop_reason.startswith("non_finite"):
+                print(f"  Trial dihentikan: {stop_reason}")
+                break
             avg_loss = running_loss / max(1, len(dl_tr_32))
-            vm, _, _ = eval_e32(mdl, dl_va_32)
+            try:
+                vm, _, val_predictions = eval_e32(mdl, dl_va_32)
+            except FloatingPointError:
+                stop_reason = "non_finite_validation"
+                break
+            prediction_counts = [val_predictions.count(i) for i in range(len(LABEL_ORDER))]
+            collapsed = len(set(val_predictions)) <= 1
             history.append({
                 "epoch": ep,
                 "train_loss": avg_loss,
                 "val_accuracy": vm["accuracy"],
                 "val_macro_f1": vm["macro_f1"],
                 "val_weighted_f1": vm["weighted_f1"],
+                "prediction_counts": prediction_counts,
+                "collapsed": collapsed,
             })
             print(f"  Ep {ep:02d}/{tcfg['epochs']} | loss={avg_loss:.4f} | val_acc={vm['accuracy']:.4f} | val_mf1={vm['macro_f1']:.4f}")
 
+            if collapsed:
+                stop_reason = "single_class_collapse"
+                print(f"  Trial dihentikan: {stop_reason}, distribusi={prediction_counts}")
+                break
             if (vm["macro_f1"], vm["accuracy"]) > (best_val_f1, best_val_acc):
                 best_val_f1, best_val_acc, best_ep, pat_cnt = vm["macro_f1"], vm["accuracy"], ep, 0
                 mdl.save_pretrained(str(trial_dir))
@@ -1268,6 +1293,9 @@ elif TORCH_OK:
         trial_records.append({
             "trial_name": tcfg["trial_name"],
             "config": tcfg,
+            "resolved_target_modules": targets,
+            "stop_reason": stop_reason,
+            "protocol_version": E32_PROTOCOL,
             "best_val_f1": best_val_f1,
             "best_val_acc": best_val_acc,
             "best_epoch": best_ep,
@@ -1291,23 +1319,29 @@ elif TORCH_OK:
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
 
-    # ── Evaluasi Final SEKALI pada Held-Out Test Set menggunakan Trial Terbaik ──
+    (run_dir / "all_trials.json").write_text(json.dumps(trial_records, indent=2), encoding="utf-8")
+    if best_trial_info is None or best_trial_info["best_val_f1"] < E32_MIN_VAL_F1:
+        raise RuntimeError(
+            f"Tidak ada checkpoint E32 dengan validation Macro-F1 >= {E32_MIN_VAL_F1:.2f}. "
+            f"Hasil trial tersimpan di {run_dir}. Test set dan promosi E32 dilewati."
+        )
+
+    # Evaluate the selected validation checkpoint once on the held-out test set.
     print(f"\nTrial terbaik (berdasarkan validation): {best_trial_info['trial_name']} (val_mf1={best_trial_info['best_val_f1']:.4f}, val_acc={best_trial_info['best_val_acc']:.4f})")
     from peft import PeftModel
-    if e32_dir.exists():
-        shutil.rmtree(e32_dir)
-    shutil.copytree(best_trial_info["trial_dir"], e32_dir)
+    staging_dir = run_dir / "validated_final"
+    shutil.copytree(best_trial_info["trial_dir"], staging_dir)
 
     final_base_cfg = AutoConfig.from_pretrained(BERT_MODEL_NAME)
     final_base_cfg.num_labels = len(LABEL_ORDER)
     final_base_cfg.id2label = ID2LABEL
     final_base_cfg.label2id = LABEL2ID
     final_base = AutoModelForSequenceClassification.from_pretrained(BERT_MODEL_NAME, config=final_base_cfg)
-    final_mdl = PeftModel.from_pretrained(final_base, str(e32_dir), is_trainable=False).to(DEVICE)
+    final_mdl = PeftModel.from_pretrained(final_base, str(staging_dir), is_trainable=False).float().to(DEVICE)
 
     test_metrics, y_true_32, y_pred_32 = eval_e32(final_mdl, dl_te_32)
     f1pp_32 = f1_score(y_true_32, y_pred_32, average=None, labels=[0, 1, 2, 3], zero_division=0)
-    adapter_file = e32_dir / "adapter_model.safetensors"
+    adapter_file = staging_dir / "adapter_model.safetensors"
     adapter_mib = (adapter_file.stat().st_size / (1024 ** 2)) if adapter_file.is_file() else 0.0
     tc = best_trial_info["config"]
 
@@ -1331,7 +1365,9 @@ elif TORCH_OK:
             "weight_decay": tc["weight_decay"],
             "label_smoothing": tc["label_smoothing"],
             "warmup_ratio": E32_WARMUP,
-            "scheduler": "cosine",
+            "scheduler": "linear",
+            "precision": "float32",
+            "exclude_pooler": tc["exclude_pooler"],
             "patience": E32_PATIENCE,
         },
         "train_size_before_aug": len(df_train_orig),
@@ -1358,6 +1394,9 @@ elif TORCH_OK:
         "adapter_size_mib": adapter_mib,
     }
     e32_saved_payload = {
+        "protocol_version": E32_PROTOCOL,
+        "promotion_status": "validated",
+        "run_id": run_id,
         "result": result_e32,
         "history": best_trial_info["history"],
         "all_trials": [
@@ -1367,7 +1406,17 @@ elif TORCH_OK:
         "y_true": y_true_32,
         "y_pred": y_pred_32,
     }
-    e32_result_path.write_text(json.dumps(e32_saved_payload, indent=2), encoding="utf-8")
+    (staging_dir / "results.json").write_text(json.dumps(e32_saved_payload, indent=2), encoding="utf-8")
+    assert e32_cache_is_eligible(e32_saved_payload, staging_dir)
+    archive_dir = run_dir / "previous_final"
+    if e32_dir.exists():
+        shutil.move(str(e32_dir), str(archive_dir))
+    try:
+        shutil.move(str(staging_dir), str(e32_dir))
+    except OSError:
+        if archive_dir.exists() and not e32_dir.exists():
+            shutil.move(str(archive_dir), str(e32_dir))
+        raise
 
     # Daftarkan E32 ke model_registry.json agar langsung siap di Dashboard
     if REGISTRY_PATH.is_file():
@@ -1394,7 +1443,9 @@ elif TORCH_OK:
             "prob_negative": None,
             "prob_others": None,
         })
-        REGISTRY_PATH.write_text(json.dumps(reg, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
+        registry_tmp = REGISTRY_PATH.with_name(REGISTRY_PATH.name + "." + run_id + ".tmp")
+        registry_tmp.write_text(json.dumps(reg, indent=4, ensure_ascii=False) + "\n", encoding="utf-8")
+        registry_tmp.replace(REGISTRY_PATH)
         print(f"E32 terdaftar di {REGISTRY_PATH}")
 
     del final_mdl, final_base
@@ -1408,7 +1459,7 @@ if result_e32 is not None:
     mf1_32 = result_e32["macro_f1"] * 100
     wf1_32 = result_e32["weighted_f1"] * 100
     print("\n" + "=" * 68)
-    print("RINGKASAN PENINGKATAN PERFORMA — E32 (IndoBERTweet + RS-LoRA)")
+    print("RINGKASAN PENINGKATAN PERFORMA — E32 (IndoBERTweet + LoRA FP32)")
     print("=" * 68)
     print(f"  Parameter Trainable : {result_e32['trainable_percentage']:.2f}% | Adapter: {result_e32['adapter_size_mib']:.2f} MiB")
     print(f"  Test Accuracy       : {acc_32:.2f}%")
@@ -1553,14 +1604,14 @@ print(f"[INFO ] Grafik terbaru           : {PLOT_LATEST_PATH} (ada={PLOT_LATEST_
 best_row = df_all.sort_values(["accuracy", "macro_f1"], ascending=False).iloc[0]
 print(f"\nModel dengan Accuracy tertinggi  : {best_row['experiment_id']} ({best_row['model']} | {best_row['augmentasi']}) -> acc={best_row['accuracy']*100:.2f}%, macro-F1={best_row['macro_f1']*100:.2f}%")
 if result_e32 is not None:
-    print(f"Ringkasan E32 (RS-LoRA)          : acc={result_e32['accuracy']*100:.2f}%, macro-F1={result_e32['macro_f1']*100:.2f}%, weighted-F1={result_e32['weighted_f1']*100:.2f}%")
+    print(f"Ringkasan E32 (LoRA FP32)          : acc={result_e32['accuracy']*100:.2f}%, macro-F1={result_e32['macro_f1']*100:.2f}%, weighted-F1={result_e32['weighted_f1']*100:.2f}%")
     e26_ref = next((r for r in results_lora if r.get("experiment_id") == "E26"), None)
     if e26_ref is not None:
         print(f"Peningkatan vs E26 (LoRA r=8)    : Acc {(result_e32['accuracy'] - e26_ref['accuracy']) * 100:+.2f} pp | Macro-F1 {(result_e32['macro_f1'] - e26_ref['macro_f1']) * 100:+.2f} pp")
     if result_e31 is not None:
         print(f"Perbandingan vs E31 (Full FT)    : Acc {(result_e32['accuracy'] - result_e31['accuracy']) * 100:+.2f} pp | Macro-F1 {(result_e32['macro_f1'] - result_e31['macro_f1']) * 100:+.2f} pp")
 else:
-    print("Ringkasan E32 (RS-LoRA)          : BELUM DIJALANKAN (jalankan sel 6.6 di Google Colab GPU T4)")
+    print("Ringkasan E32 (LoRA FP32)          : BELUM DIJALANKAN (jalankan sel 6.6 di Google Colab GPU T4)")
 """))
 
 # ===========================================================================
