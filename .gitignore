@@ -1,0 +1,77 @@
+# Reports, proposals, slides, and docs
+LAPORAN_*
+*.docx
+*.pdf
+*.tex
+*.xlsx
+*.pptx
+reports/
+docs/
+
+# Raw and derived datasets
+data/
+models/
+logs/
+scratch/
+checkpoints/
+cache/
+
+# Python and notebook caches
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.py[cod]
+.ipynb_checkpoints/
+.env
+.env.*
+
+# Trained artifacts and model caches
+*.pkl
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.safetensors
+*.zip
+*.joblib
+*.onnx
+
+# Experiment and deployment outputs
+deployment_models/
+lora_results/
+optimization_results/
+visualizations/
+dashboard/__pycache__/
+aug_bt_failures.json
+bt_*_cache.csv
+experiment_results*.xlsx
+experiment_comparison*.png
+
+# Intermediate / large exports
+culinary_reviews_datasets.csv
+culinary_reviews_aspect_summary.csv
+culinary_reviews_absa_annotated.csv
+culinary_reviews_working.csv
+culinary_reviews_datasets_relabel_train.csv
+split_partition_ids.csv
+evaluation_final_metrics.csv
+evaluation_per_aspect.csv
+model_comparison.csv
+model_comparison_validation.csv
+absa_annotation_statistics.csv
+dataset_audit.csv
+dataset_audit.txt
+evaluation_report.txt
+
+# Temporary and OS files
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# External/experimental workspace
+ML-Project-ABSA-LoRA/
