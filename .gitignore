@@ -73,5 +73,10 @@ evaluation_report.txt
 .DS_Store
 Thumbs.db
 
-# External/experimental workspace
-ML-Project-ABSA-LoRA/
+# Archive (non-destructive legacy storage)
+archive/
+
+# Heavy experiment artifacts inside ML-Project-ABSA-LoRA (kept on Google Drive under Opsi A)
+ML-Project-ABSA-LoRA/*
+!ML-Project-ABSA-LoRA/dashboard/
+ML-Project-ABSA-LoRA/dashboard/__pycache__/

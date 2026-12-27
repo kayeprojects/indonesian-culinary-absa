@@ -1,108 +1,84 @@
-# Analisis Sentimen Berbasis Aspek (ABSA) pada Ulasan Pelanggan Tempat Kuliner
+# Aspect-Based Sentiment Analysis (ABSA) pada Ulasan Kuliner Berbahasa Indonesia
 
-Dokumentasi implementasi end-to-end Machine Learning untuk Aspect-Based Sentiment Analysis (ABSA) pada ulasan Google Maps tempat kuliner (fokus Jawa Timur / Malang Raya).
+Proyek *supervised multi-class classification* untuk Aspect-Based Sentiment Analysis (ABSA) pada ulasan Google Maps tempat kuliner (Malang Raya / Jawa Timur) menggunakan 5 aspek tetap (`food_taste`, `ambience`, `price`, `service`, `cleanliness`) dan 4 kelas sentimen (`positive`, `neutral`, `negative`, `others`).
 
 ---
 
 ## Struktur Direktori
 
 ```text
-scripts/                                        # Pipeline dan utilitas Python
-data/                                          # Dataset mentah, anotasi, hasil olah, dan ekspor
-docs/                                          # Panduan anotasi
-models/                                        # Model pipeline baseline
-notebooks/                                     # Notebook analisis dan eksekusi
+notebooks/
+  ABSA Culinary Reviews based On Google Maps Review (Machine Learning Project).ipynb   # Notebook utama siap Google Colab GPU T4/TPU (E01–E32)
+scripts/
+  build_colab_academic_notebook.py             # Generator notebook Colab (E01–E32)
+  build_place_locations.py                     # Pembangun cache koordinat offline OSM (raw CSV + KML)
+  verify_nb.py                                 # Pemeriksa sintaks notebook
+data/
+  raw/                                         # Dataset mentah scraping & KML koordinat
+  exports/
+    culinary_reviews_datasets.csv              # Dataset final (12.017 baris awal -> 11.251 setelah dedup)
+    place_locations.csv                        # Cache koordinat offline (506/506 place_id valid)
+    split_partition_ids.csv                    # Partisi StratifiedGroupKFold 20-fold (zero leakage)
+ML-Project-ABSA-LoRA/
+  dashboard/                                   # Streamlit Dashboard interaktif + OSM Map Picker
+    app.py                                     # Dashboard utama (Ringkasan, Dataset, Augmentasi, Evaluasi, Peta Ulasan, Prediksi)
+    app_v2.py                                  # Varian navigasi sidebar
+    inference.py                               # Multi-architecture inference engine (DT, BiLSTM, Full FT, LoRA, E31, E32)
+  deployment_models/                           # Model siap deploy + model_registry.json + model_verification.csv
+  lora_results/final/                          # Adapter PEFT LoRA E26–E30 (dan E32 setelah run Colab)
+  optimization_results/                        # Hasil optimasi E31 (BERT_Trial_01–03)
+  cache/                                       # Cache Back-Translation NLLB-200 (BT_JP & BT_RU)
+  reports/                                     # Spreadsheet hasil (experiment_results.xlsx, experiment_results_30.xlsx)
+  visualizations/                              # Grafik perbandingan eksperimen
 reports/
-  figures/                                     # Visualisasi hasil
-  tables/                                      # Tabel dan spreadsheet metrik
-logs/                                          # Log pengumpulan data
-ML-Project-ABSA-LoRA/                          # Eksperimen dan model hasil LoRA
-```
-
-Jalankan skrip pipeline dari root direktori agar path relatif data tetap konsisten.
-
----
-
-## 1. Struktur Proyek dan Alur Eksekusi
-
-Pipeline dirancang modular dan fully reproducible dengan tahapan terpisah:
-
-```text
-01_audit_dataset.py           -> Menghasilkan dataset_audit.txt dan dataset_audit.csv
-02_prepare_working_dataset.py -> Menghasilkan culinary_reviews_working.csv (deduplikasi & eksklusi null)
-03_annotate_absa.py           -> Menghasilkan culinary_reviews_absa_annotated.csv & summary
-04_validate_annotations.py    -> Quality Control & menghasilkan absa_annotation_statistics.csv
-05_train_baseline.py          -> Pelatihan TF-IDF + Baseline Classifier (Grouped Split by place_id)
-06_evaluate_models.py         -> Evaluasi pada Test Set independen & menghasilkan report
+  figures/                                     # Salinan visualisasi hasil terbaru
+  tables/                                      # Salinan tabel benchmark terbaru
+archive/                                       # Arsip non-destruktif skrip, model, notebook, laporan, dan UI lama
+Laporan Machine Learning ke 6.docx             # Laporan akademik aktif (menunggu pembaruan akhir pasca-E32)
 ```
 
 ---
 
-## 2. Dependensi
+## Ringkasan Eksperimen (`E01–E32`)
 
-- Python 3.10+ (atau Python 3.14)
-- pandas
-- numpy
-- scikit-learn
+- **Split Data (Zero Leakage):** `StratifiedGroupKFold(n_splits=20, shuffle=True, random_state=42)` berdasarkan `review_id`:
+  - Train: `7.838` baris (`3.493` ulasan unik)
+  - Validation: `1.686` baris (`757` ulasan unik)
+  - Test: `1.727` baris (`740` ulasan unik)
+- **Format Input Konsisten:** `[ASPECT: <aspek>] <teks_bersih>` (kata negasi dipertahankan).
+- **Augmentasi Train-Only (kelas `negative` & `others`):** EDA Semantic Replacement, EDA Random Insertion, Back-Translation JP & RU (`facebook/nllb-200-distilled-600M`).
 
-Instalasi dependensi:
-```bash
-pip install pandas numpy scikit-learn
-```
+| Eksperimen | Model | Konfigurasi Kunci | Test Accuracy | Test Macro-F1 | Weighted-F1 |
+|---|---|---|---:|---:|---:|
+| `E07` | Decision Tree (BoW) | EDA Random Insertion | `68,04%` | `61,65%` | `68,56%` |
+| `E16` | BiLSTM (2-layer) | Original (`Cfg-C`) | `68,15%` | `59,74%` | `68,27%` |
+| `E21` | IndoBERTweet Full FT | Original (`max_len=128`, 4 ep) | `77,59%` | `71,84%` | `77,82%` |
+| `E26` | IndoBERTweet + LoRA | Original (`r=8, α=16, q/v, max_len=128`, 8 ep, `0,27%` params) | `77,71%` | `71,24%` | `77,66%` |
+| **`E31`** | **IndoBERTweet Optimized (Full FT)** | **Original (`BERT_Trial_03`, `max_len=256`, 8 ep)** | **`80,49%`** | **`75,45%`** | **`80,41%`** |
+| `E32` | IndoBERTweet + RS-LoRA Optimized | `max_len=256`, `r=16/32`, `use_rslora=True`, `q/k/v/dense`, `label_smoothing`, 10–12 ep *(siap dirun di Colab GPU T4)* | *Pending Colab* | *Pending Colab* | *Pending Colab* |
 
 ---
 
-## 3. Cara Menjalankan Pipeline
-
-Jalankan seluruh skrip secara berurutan:
+## Menjalankan Dashboard Streamlit (Termasuk Peta Ulasan OSM)
 
 ```bash
-# Tahap 1: Audit Dataset Mentah
-python scripts/01_audit_dataset.py
+pip install -r ML-Project-ABSA-LoRA/dashboard/requirements.txt
+cd ML-Project-ABSA-LoRA/dashboard
+streamlit run app.py
+```
 
-# Tahap 2: Pembersihan dan Dataset Kerja
-python scripts/02_prepare_working_dataset.py
+Peta lokasi menggunakan tile gratis **OpenStreetMap** melalui `plotly.express.scatter_map` dan cache koordinat offline [place_locations.csv](file:///d:/Programming/ML-Project/data/exports/place_locations.csv) (`506/506` lokasi valid tanpa rate-limit Nominatim).
 
-# Tahap 3: Anotasi Aspek & Sentimen
-python scripts/03_annotate_absa.py
-
-# Tahap 4: Validasi Kualitas Anotasi
-python scripts/04_validate_annotations.py
-
-# Tahap 5: Pelatihan Baseline Klasik
-python scripts/05_train_baseline.py
-
-# Tahap 6: Evaluasi Akhir pada Held-out Test Set
-python scripts/06_evaluate_models.py
+Untuk memperbarui cache koordinat offline:
+```bash
+python scripts/build_place_locations.py
 ```
 
 ---
 
-## 4. Deliverables Output
+## Menjalankan `E32` (Optimasi RS-LoRA) di Google Colab
 
-| File | Keterangan |
-|---|---|
-| `dataset_audit.txt` | Laporan komprehensif audit dataset mentah |
-| `dataset_audit.csv` | Ringkasan metrik audit machine-readable |
-| `culinary_reviews_working.csv` | Dataset kerja bersih (teks mentah + clean_review_text) |
-| `culinary_reviews_absa_annotated.csv` | Dataset pasangan review-aspek (format panjang untuk ABSA) |
-| `culinary_reviews_aspect_summary.csv` | Rekapitulasi aspek per ulasan (format lebar) |
-| `absa_annotation_statistics.csv` | Distribusi statistik aspek dan polaritas |
-| `model_comparison.csv` | Perbandingan metrik model evaluasi pada Test Set |
-| `evaluation_report.txt` | Laporan evaluasi detail (Classification report & Confusion matrix) |
-
----
-
-## 5. Metodologi Singkat
-
-1. **Definisi Aspek (5 Kategori Tetap):**
-   - `food_taste`: Kualitas, rasa, bumbu, porsi makanan/minuman.
-   - `service`: Sikap staf, keramahan, kecepatan penyajian, antrean.
-   - `price`: Keterjangkauan harga, nominal, perbandingan harga terhadap porsi.
-   - `ambience`: Kenyamanan, suasana, tempat duduk, kebisingan, estetik.
-   - `cleanliness`: Kebersihan ruangan, meja, peralatan makan, toilet/wastafel.
-
-2. **Formulasi Model:**
-   - **Task A (Aspect Identification):** Multi-label classification (One-vs-Rest LinearSVC + TF-IDF n-gram 1-2).
-   - **Task B (Aspect-level Sentiment):** 3-class classification (`positive`, `neutral`, `negative`) dengan representasi input berbobot aspek `[ASPECT: <nama_aspek>] <review_text>` menggunakan Logistic Regression (balanced class weight).
-   - **Splitting Strategy:** Grouped Split berdasarkan `place_id` (zero business leakage) ke Train (71%), Val (14%), dan Test (14%).
+1. Upload [ABSA Culinary Reviews based On Google Maps Review (Machine Learning Project).ipynb](file:///d:/Programming/ML-Project/notebooks/ABSA%20Culinary%20Reviews%20based%20On%20Google%20Maps%20Review%20%28Machine%20Learning%20Project%29.ipynb) ke Google Colab (atau buka langsung dari GitHub setelah di-push).
+2. Pilih **Runtime → Change runtime type → T4 GPU** (atau TPU).
+3. Pastikan folder `MyDrive/ML-Project-ABSA-LoRA` berisi dataset, `split_partition_ids.csv`, dan checkpoint sebelumnya (untuk melewati retrain `E01–E31`).
+4. Jalankan **Run all** — sel `6.6` akan melatih 3 trial `E32` (`E32_Trial_A`, `E32_Trial_B`, `E32_Trial_C` dengan RS-LoRA, `max_length=256`, `q/k/v/dense`, `label_smoothing`, cosine scheduler), membandingkan peningkatan terhadap `E26` dan `E31`, menyimpan adapter terbaik ke `lora_results/final/E32/`, dan mendaftarkannya otomatis ke `model_registry.json`.
