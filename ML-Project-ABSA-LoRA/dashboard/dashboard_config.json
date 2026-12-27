@@ -1,0 +1,28 @@
+{
+    "project_name": "ABSA Culinary Reviews",
+    "base_dir": ".",
+    "dashboard_dir": "dashboard",
+    "device": "cpu",
+    "label_order": [
+        "positive",
+        "neutral",
+        "negative",
+        "others"
+    ],
+    "aspects": [
+        "food_taste",
+        "ambience",
+        "price",
+        "service",
+        "cleanliness"
+    ],
+    "data_sources": {
+        "Dataset": "../data/exports/culinary_reviews_datasets.csv",
+        "Place Locations": "data/place_locations.csv",
+        "Benchmark": "reports/experiment_results_30.xlsx",
+        "Model Registry": "deployment_models/model_registry.json",
+        "Model Verification": "deployment_models/model_verification.csv",
+        "LoRA Results": "lora_results/final/results_lora.json",
+        "Optimization Results": "optimization_results/E31_BERT_final_results.json"
+    }
+}

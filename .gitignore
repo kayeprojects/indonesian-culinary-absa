@@ -7,9 +7,10 @@ LAPORAN_*
 *.pptx
 reports/
 docs/
+scripts/update_report_docx.py
 
 # Raw and derived datasets
-data/
+/data/
 models/
 logs/
 scratch/
@@ -80,3 +81,8 @@ archive/
 ML-Project-ABSA-LoRA/*
 !ML-Project-ABSA-LoRA/dashboard/
 ML-Project-ABSA-LoRA/dashboard/__pycache__/
+
+# React/Vite Web Dashboard build artifacts
+web-dashboard/node_modules/
+web-dashboard/dist/
+*.tsbuildinfo

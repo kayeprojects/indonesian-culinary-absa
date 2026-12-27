@@ -1,0 +1,223 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #F5F6F8;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EEF0F4;
+  --bg-elevated: #FFFFFF;
+  --border-hairline: #E2E5EB;
+  --border-strong: #111317;
+  --text-primary: #111317;
+  --text-secondary: #434B59;
+  --text-muted: #697384;
+  --accent-cobalt: #264E98;
+  --accent-cobalt-deep: #1B3B78;
+  --accent-cobalt-soft: rgba(38, 78, 152, 0.09);
+  --accent-vermilion: #D63E2A;
+  --accent-vermilion-soft: rgba(214, 62, 42, 0.11);
+
+  --sent-positive: #15803D;
+  --sent-neutral: #64748B;
+  --sent-negative: #D63E2A;
+  --sent-others: #C27803;
+
+  --shadow-card: 0 1px 2px rgba(17, 19, 23, 0.04), 0 6px 20px rgba(17, 19, 23, 0.035);
+  --shadow-hud: 0 8px 24px rgba(17, 19, 23, 0.10);
+  --chart-grid: #E6E8EC;
+  --highlight-bg: rgba(38, 78, 152, 0.14);
+}
+
+.dark {
+  --bg-canvas: #0B0E14;
+  --bg-surface: #121722;
+  --bg-subtle: #19202F;
+  --bg-elevated: #1E2638;
+  --border-hairline: #263044;
+  --border-strong: #E6EAF2;
+  --text-primary: #F1F4F9;
+  --text-secondary: #B4BED0;
+  --text-muted: #7F8BA3;
+  --accent-cobalt: #5E8BFF;
+  --accent-cobalt-deep: #152548;
+  --accent-cobalt-soft: rgba(94, 139, 255, 0.15);
+  --accent-vermilion: #F05D48;
+  --accent-vermilion-soft: rgba(240, 93, 72, 0.16);
+
+  --sent-positive: #34D399;
+  --sent-neutral: #94A3B8;
+  --sent-negative: #F87171;
+  --sent-others: #FBBF24;
+
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 10px 28px rgba(0, 0, 0, 0.30);
+  --shadow-hud: 0 10px 28px rgba(0, 0, 0, 0.45);
+  --chart-grid: #212A3C;
+  --highlight-bg: rgba(94, 139, 255, 0.25);
+}
+
+@layer base {
+  html, body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+    letter-spacing: -0.03em;
+  }
+
+  .font-mono-tech {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Modern research card surface */
+.research-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.research-hud {
+  background-color: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-hud);
+  backdrop-filter: blur(12px);
+}
+
+/* Shimmer loading skeleton */
+@keyframes shimmerMove {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--bg-subtle) 25%,
+    color-mix(in srgb, var(--bg-subtle) 60%, var(--bg-surface)) 50%,
+    var(--bg-subtle) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmerMove 1.4s ease-in-out infinite;
+}
+
+/* Minimal scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-hairline);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* Leaflet theme harmonization & API-key-free editorial OSM tile styling */
+.leaflet-container {
+  background: var(--bg-subtle) !important;
+  font-family: 'Plus Jakarta Sans', sans-serif !important;
+  z-index: 1;
+}
+.map-minimal-light .leaflet-tile-pane {
+  filter: grayscale(88%) contrast(0.92) brightness(1.06) saturate(0.22);
+}
+.map-minimal-dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(192deg) brightness(0.84) contrast(0.92) saturate(0.45);
+}
+.map-osm-dark .leaflet-tile-pane {
+  filter: invert(96%) hue-rotate(185deg) brightness(0.90) contrast(0.95) saturate(0.85);
+}
+.leaflet-tooltip {
+  background-color: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-hairline) !important;
+  border-radius: 8px !important;
+  box-shadow: var(--shadow-hud) !important;
+  padding: 7px 11px !important;
+  font-size: 12px !important;
+}
+.leaflet-tooltip-top:before {
+  border-top-color: var(--border-hairline) !important;
+}
+.leaflet-control-zoom {
+  border: 1px solid var(--border-hairline) !important;
+  box-shadow: var(--shadow-hud) !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+  margin-right: 12px !important;
+  margin-top: 12px !important;
+}
+.leaflet-control-zoom a {
+  background-color: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+  border-bottom: 1px solid var(--border-hairline) !important;
+  width: 32px !important;
+  height: 32px !important;
+  line-height: 30px !important;
+  font-size: 16px !important;
+}
+.leaflet-control-zoom a:hover {
+  background-color: var(--bg-subtle) !important;
+  color: var(--accent-cobalt) !important;
+}
+.leaflet-control-attribution {
+  background: color-mix(in srgb, var(--bg-surface) 84%, transparent) !important;
+  color: var(--text-muted) !important;
+  font-size: 10px !important;
+  padding: 2px 8px !important;
+  border-top-left-radius: 6px;
+}
+.leaflet-control-attribution a {
+  color: var(--text-secondary) !important;
+}
+
+.cluster-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: #ffffff;
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+.cluster-badge:hover {
+  transform: scale(1.1);
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.78;
+  }
+  70% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+.pulse-marker {
+  animation: pulseRing 2s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
