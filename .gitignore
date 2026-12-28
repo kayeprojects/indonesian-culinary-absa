@@ -86,3 +86,5 @@ ML-Project-ABSA-LoRA/dashboard/__pycache__/
 web-dashboard/node_modules/
 web-dashboard/dist/
 *.tsbuildinfo
+.wrangler/
+.dev.vars*
