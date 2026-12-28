@@ -1,6 +1,31 @@
-# Aspect-Based Sentiment Analysis (ABSA) pada Ulasan Kuliner Berbahasa Indonesia
+# Aspect-Based Sentiment Analysis Ulasan Kuliner Indonesia
 
-Proyek *supervised multi-class classification* untuk Aspect-Based Sentiment Analysis (ABSA) pada ulasan Google Maps tempat kuliner (Malang Raya / Jawa Timur) menggunakan 5 aspek tetap (`food_taste`, `ambience`, `price`, `service`, `cleanliness`) dan 4 kelas sentimen (`positive`, `neutral`, `negative`, `others`).
+[![Repository](https://img.shields.io/badge/GitHub-Repository-181717?logo=github)](https://github.com/kayeprojects/indonesian-culinary-absa)
+[![Open notebook in Colab](https://img.shields.io/badge/Open%20in-Google%20Colab-F9AB00?logo=googlecolab&logoColor=white)](https://colab.research.google.com/github/kayeprojects/indonesian-culinary-absa/blob/main/notebooks/ABSA%20Culinary%20Reviews%20based%20On%20Google%20Maps%20Review%20(Machine%20Learning%20Project).ipynb)
+[![Issues](https://img.shields.io/github/issues/kayeprojects/indonesian-culinary-absa)](https://github.com/kayeprojects/indonesian-culinary-absa/issues)
+
+Proyek *Aspect-Based Sentiment Analysis* (ABSA) untuk menganalisis ulasan Google Maps tentang tempat kuliner di Malang Raya, Jawa Timur. Model mengklasifikasikan sentimen untuk lima aspek — rasa makanan, suasana, harga, pelayanan, dan kebersihan — ke dalam empat kelas: `positive`, `neutral`, `negative`, dan `others`.
+
+Repositori ini mencakup eksperimen model E01–E32, notebook yang dapat dijalankan di Google Colab, serta dashboard interaktif untuk menjelajahi lokasi, anotasi, prediksi, dan hasil benchmark.
+
+**Tautan proyek:** [Repositori](https://github.com/kayeprojects/indonesian-culinary-absa) · [Notebook eksperimen](https://github.com/kayeprojects/indonesian-culinary-absa/blob/main/notebooks/ABSA%20Culinary%20Reviews%20based%20On%20Google%20Maps%20Review%20(Machine%20Learning%20Project).ipynb) · [Kode dashboard](https://github.com/kayeprojects/indonesian-culinary-absa/tree/main/web-dashboard) · [Laporkan masalah](https://github.com/kayeprojects/indonesian-culinary-absa/issues)
+
+## Daftar Isi
+
+- [Sorotan](#sorotan)
+- [Struktur Direktori](#struktur-direktori)
+- [Ringkasan Eksperimen](#ringkasan-eksperimen-e01e32)
+- [Menjalankan Web Dashboard](#menjalankan-web-dashboard-reactvite--peta-osm)
+- [Menjalankan atau Mereproduksi E32 di Google Colab](#menjalankan-atau-mereproduksi-e32-di-google-colab)
+
+## Sorotan
+
+- **Cakupan ABSA:** lima aspek kuliner dan empat label sentimen untuk ulasan berbahasa Indonesia.
+- **Evaluasi bebas kebocoran data:** pembagian berbasis `review_id` dengan `StratifiedGroupKFold` 20-fold.
+- **Perbandingan eksperimen:** Decision Tree, BiLSTM, IndoBERTweet *full fine-tuning*, dan LoRA.
+- **Hasil terbaik yang dilaporkan:** eksperimen E31 mencapai akurasi test `80,49%` dan Macro-F1 `75,45%`.
+- **Dashboard eksplorasi:** peta 506 lokasi, 11.251 anotasi ulasan, prediksi test set, analisis kesalahan, dan benchmark model.
+- **Dapat dicoba di Colab:** buka notebook melalui tombol di atas untuk melihat dan menjalankan eksperimen.
 
 ---
 
@@ -10,35 +35,14 @@ Proyek *supervised multi-class classification* untuk Aspect-Based Sentiment Anal
 notebooks/
   ABSA Culinary Reviews based On Google Maps Review (Machine Learning Project).ipynb   # Notebook utama siap Google Colab GPU T4/TPU (E01–E32)
 scripts/
-  build_colab_academic_notebook.py             # Generator notebook Colab (E01–E32)
-  build_place_locations.py                     # Pembangun cache koordinat offline OSM (raw CSV + KML)
-  export_web_data.py                           # Ekspor bundel JSON statis untuk web-dashboard
-  verify_nb.py                                 # Pemeriksa sintaks notebook
+  collect_reviews.py                           # Pengumpulan ulasan
+  collect_reviews_v3.py                        # Pengumpulan ulasan (versi terbaru)
 web-dashboard/
   src/                                         # React 19 + Vite + TypeScript + Tailwind v4 + Leaflet + Recharts
   public/data/                                 # Bundel JSON statis siap CDN (places, reviews_by_place, test_predictions, benchmarks)
   api/server.py                                # Bridge FastAPI opsional untuk inferensi live lokal
   vercel.json                                  # Konfigurasi SPA rewrite Vercel
   public/_redirects                            # Konfigurasi SPA rewrite Cloudflare Pages
-data/
-  raw/                                         # Dataset mentah scraping & KML koordinat (diabaikan git / Opsi A)
-  exports/
-    culinary_reviews_datasets.csv              # Dataset final (12.017 baris awal -> 11.251 setelah dedup)
-    place_locations.csv                        # Cache koordinat offline (506/506 place_id valid)
-    split_partition_ids.csv                    # Partisi StratifiedGroupKFold 20-fold (zero leakage)
-ML-Project-ABSA-LoRA/
-  dashboard/
-    inference.py                               # Multi-architecture inference engine (DT, BiLSTM, Full FT, LoRA, E31, E32)
-    dashboard_config.json
-    requirements.txt
-  deployment_models/                           # Model siap deploy + model_registry.json (disimpan di Google Drive / lokal)
-  lora_results/final/                          # Adapter PEFT LoRA E26–E30 & E32 (disimpan di Google Drive / lokal)
-  optimization_results/                        # Hasil optimasi E31 (BERT_Trial_01–03)
-  cache/                                       # Cache Back-Translation NLLB-200 (BT_JP & BT_RU)
-  reports/                                     # Spreadsheet hasil (experiment_results.xlsx, experiment_results_30.xlsx, experiment_results_latest.xlsx)
-  visualizations/                              # Grafik perbandingan eksperimen
-archive/                                       # Arsip non-destruktif skrip, model, notebook, laporan, dan UI lama
-Laporan Machine Learning ke 6.docx             # Laporan akademik (sudah diperbarui pasca-E32 dengan highlight kuning)
 ```
 
 ---
@@ -79,17 +83,10 @@ pnpm install
 pnpm run dev -- --port 5173 --host
 ```
 
-### Deploy Statis (Vercel / Cloudflare Pages)
+### Memperbarui Data Dashboard
 
-Seluruh fitur utama (Peta 506 lokasi dengan clustering OSM, 11.251 anotasi ulasan, 1.727 prediksi test set & Confusion Matrix Error Analysis, Benchmark `E01–E32`, dan Korpus) berjalan **100% statis** dari bundel JSON di `web-dashboard/public/data/`.
+Jalankan skrip berikut setelah ada perubahan dataset atau model:
 
-Gunakan konfigurasi berikut saat import repo ke **Vercel** atau **Cloudflare Pages**:
-- **Root Directory:** `web-dashboard`
-- **Build Command:** `npm run build` (atau `pnpm run build`)
-- **Output Directory:** `dist`
-- *(Opsional)* Set environment variable `VITE_API_BASE_URL` bila memiliki endpoint FastAPI publik untuk inferensi live.
-
-Untuk memperbarui bundel data statis setelah perubahan dataset/model:
 ```bash
 python scripts/build_place_locations.py
 python scripts/export_web_data.py
@@ -97,7 +94,7 @@ python scripts/export_web_data.py
 
 ---
 
-## Menjalankan / Reproduksi `E32` (Standard LoRA FP32) di Google Colab
+## Menjalankan atau Mereproduksi E32 di Google Colab
 
 1. Buka [ABSA Culinary Reviews based On Google Maps Review (Machine Learning Project).ipynb](https://github.com/kayeprojects/indonesian-culinary-absa/blob/main/notebooks/ABSA%20Culinary%20Reviews%20based%20On%20Google%20Maps%20Review%20(Machine%20Learning%20Project).ipynb) di Google Colab.
 2. Pilih **Runtime → Change runtime type → T4 GPU**.

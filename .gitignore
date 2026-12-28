@@ -17,6 +17,18 @@ scratch/
 checkpoints/
 cache/
 
+# Internal workflow scripts (keep local; do not publish)
+/scripts/ai_label_culinary_reviews.py
+/scripts/analyze_current.py
+/scripts/analyze_duplicate_review_candidates.py
+/scripts/build_colab_academic_notebook.py
+/scripts/inspect_nb.py
+/scripts/prepare_culinary_reviews.py
+/scripts/quality_assurance.py
+/scripts/resolve_duplicate_candidates.py
+/scripts/sample_annotation_pilot.py
+/scripts/verify_nb.py
+
 # Python and notebook caches
 __pycache__/
 .pytest_cache/
