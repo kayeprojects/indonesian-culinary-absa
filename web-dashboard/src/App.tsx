@@ -52,8 +52,9 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Optional local FastAPI inference bridge status
+  // Optional FastAPI inference bridge status (local PyTorch or Render ONNX INT8)
   const [apiOnline, setApiOnline] = useState(false);
+  const [apiWaking, setApiWaking] = useState(Boolean(API_BASE));
   const [readyModels, setReadyModels] = useState<string[]>([]);
 
   useEffect(() => {
@@ -114,7 +115,8 @@ export default function App() {
         if (active) setReviewsLoading(false);
       });
 
-    // Probe optional FastAPI inference bridge
+    // Probe optional FastAPI inference bridge (allows extra time for Render free-tier cold start)
+    if (API_BASE) setApiWaking(true);
     fetch(`${API_BASE}/api/health`)
       .then((res) =>
         res.ok && (res.headers.get('content-type') || '').includes('application/json')
@@ -140,6 +142,9 @@ export default function App() {
       })
       .catch(() => {
         if (active) setApiOnline(false);
+      })
+      .finally(() => {
+        if (active) setApiWaking(false);
       });
 
     return () => {
@@ -242,17 +247,23 @@ export default function App() {
               <span
                 title={
                   apiOnline
-                    ? 'FastAPI inferensi live aktif di port 8000'
-                    : 'Mode statis CDN (Vercel / Cloudflare Pages)'
+                    ? 'FastAPI inferensi live aktif'
+                    : apiWaking
+                    ? 'Menghubungkan backend inferensi (cold start Render ~30–50 dtk)…'
+                    : 'Mode statis CDN (Vercel / Cloudflare Workers)'
                 }
                 className="hidden items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono-tech text-[10px] text-[var(--text-secondary)] md:inline-flex"
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    apiOnline ? 'bg-[var(--sent-positive)]' : 'bg-[var(--text-muted)]'
+                    apiOnline
+                      ? 'bg-[var(--sent-positive)]'
+                      : apiWaking
+                      ? 'animate-pulse bg-[#C27803] dark:bg-[#FBBF24]'
+                      : 'bg-[var(--text-muted)]'
                   }`}
                 />
-                {apiOnline ? 'API live' : 'Statis'}
+                {apiOnline ? 'API live' : apiWaking ? 'Bangun API…' : 'Statis'}
               </span>
 
               <button
@@ -306,6 +317,7 @@ export default function App() {
                 onSelectPlace={setSelectedPlaceId}
                 theme={theme}
                 apiOnline={apiOnline}
+                apiWaking={apiWaking}
                 readyModels={readyModels}
                 onRunLivePredict={handleRunLivePredict}
               />

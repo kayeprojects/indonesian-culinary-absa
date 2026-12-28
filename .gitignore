@@ -88,3 +88,6 @@ web-dashboard/dist/
 *.tsbuildinfo
 .wrangler/
 .dev.vars*
+
+# Local ONNX INT8 model exports (hosted on GitHub Releases)
+/models_onnx/

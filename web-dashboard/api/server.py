@@ -1,14 +1,21 @@
 """
-server.py — Optional local FastAPI inference bridge for the React Web Dashboard
-================================================================================
-Lazy-loads `ML-Project-ABSA-LoRA/dashboard/inference.py` only when `/api/predict`
-is called, so server startup takes < 1 second.
+server.py — FastAPI inference bridge for the React Web Dashboard
+=================================================================
+Supports two backends seamlessly:
+  - Local PyTorch (`inference.py`) — all 30 READY models when local weights exist
+  - Lightweight ONNX INT8 (`onnx_engine.py`) — E07, E26, E31, E32 inside 512 MB RAM
+    (auto-selected on Render / cloud when `INFERENCE_BACKEND=onnx` or local registry is absent)
 
-Run:
+Run locally (PyTorch):
     cd web-dashboard/api
+    uvicorn server:app --host 127.0.0.1 --port 8000
+
+Run locally (ONNX INT8):
+    set INFERENCE_BACKEND=onnx
     uvicorn server:app --host 127.0.0.1 --port 8000
 """
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -18,15 +25,18 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-ROOT = Path(__file__).resolve().parent.parent.parent
+API_DIR = Path(__file__).resolve().parent
+ROOT = API_DIR.parent.parent
 DASH_DIR = ROOT / "ML-Project-ABSA-LoRA" / "dashboard"
 REGISTRY_PATH = ROOT / "ML-Project-ABSA-LoRA" / "deployment_models" / "model_registry.json"
+
+USE_ONNX = os.environ.get("INFERENCE_BACKEND", "").lower() == "onnx" or not REGISTRY_PATH.is_file()
 
 app = FastAPI(title="Sentimen Kuliner Malang Raya — Live Inference API")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -41,6 +51,12 @@ def preprocess_text(text: str) -> str:
 
 
 def load_registry_raw() -> list:
+    if USE_ONNX:
+        if str(API_DIR) not in sys.path:
+            sys.path.insert(0, str(API_DIR))
+        from onnx_engine import get_onnx_registry
+
+        return get_onnx_registry()
     if not REGISTRY_PATH.is_file():
         return []
     return json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
@@ -49,11 +65,18 @@ def load_registry_raw() -> list:
 def get_engine():
     global _engine
     if _engine is None:
-        if str(DASH_DIR) not in sys.path:
-            sys.path.insert(0, str(DASH_DIR))
-        from inference import InferenceEngine  # type: ignore
+        if USE_ONNX:
+            if str(API_DIR) not in sys.path:
+                sys.path.insert(0, str(API_DIR))
+            from onnx_engine import OnnxInferenceEngine
 
-        _engine = InferenceEngine()
+            _engine = OnnxInferenceEngine()
+        else:
+            if str(DASH_DIR) not in sys.path:
+                sys.path.insert(0, str(DASH_DIR))
+            from inference import InferenceEngine  # type: ignore
+
+            _engine = InferenceEngine()
     return _engine
 
 
@@ -63,11 +86,27 @@ class PredictRequest(BaseModel):
     model_ids: List[str]
 
 
+@app.get("/")
+def root():
+    reg = load_registry_raw()
+    ready = sum(1 for r in reg if r.get("status") == "READY")
+    return {
+        "service": "Sentimen Kuliner Malang Raya API",
+        "backend": "onnx" if USE_ONNX else "pytorch",
+        "ready_models": ready,
+    }
+
+
 @app.get("/api/health")
 def health():
     reg = load_registry_raw()
     ready = sum(1 for r in reg if r.get("status") == "READY")
-    return {"status": "ok", "total_models": len(reg), "ready_models": ready}
+    return {
+        "status": "ok",
+        "backend": "onnx" if USE_ONNX else "pytorch",
+        "total_models": len(reg),
+        "ready_models": ready,
+    }
 
 
 @app.get("/api/models")
@@ -100,4 +139,4 @@ def predict(req: PredictRequest):
             )
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"{eid}: {exc}") from exc
-    return {"input_text": input_text, "results": results}
+    return {"input_text": input_text, "backend": "onnx" if USE_ONNX else "pytorch", "results": results}

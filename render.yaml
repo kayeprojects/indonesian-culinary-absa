@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: sentimen-kuliner-api
+    runtime: python
+    plan: free
+    rootDir: web-dashboard/api
+    buildCommand: pip install --no-cache-dir -r requirements-render.txt
+    startCommand: uvicorn server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: INFERENCE_BACKEND
+        value: onnx
+      - key: ONNX_RELEASE_BASE_URL
+        value: https://github.com/kayeprojects/indonesian-culinary-absa/releases/download/models-onnx-v1
+      - key: ONNX_CACHE_DIR
+        value: /tmp/onnx_models
+

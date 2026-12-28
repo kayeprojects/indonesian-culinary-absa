@@ -30,6 +30,7 @@ interface PetaViewProps {
   onSelectPlace: (placeId: string) => void;
   theme: ThemeMode;
   apiOnline: boolean;
+  apiWaking?: boolean;
   readyModels: string[];
   onRunLivePredict: (reviewText: string, aspect: Aspect, modelIds: string[]) => Promise<PredictResult[]>;
 }
@@ -71,6 +72,7 @@ export function PetaView({
   onSelectPlace,
   theme,
   apiOnline,
+  apiWaking = false,
   readyModels,
   onRunLivePredict,
 }: PetaViewProps) {
@@ -769,10 +771,12 @@ export function PetaView({
                   >
                     <Zap className="h-3.5 w-3.5" />
                     {liveLoading
-                      ? 'Menjalankan model PyTorch…'
+                      ? 'Menjalankan inferensi…'
                       : apiOnline
                       ? `Jalankan inferensi live (${pickedModels.join(', ')})`
-                      : 'Mode statis CDN — aktifkan API lokal untuk inferensi live'}
+                      : apiWaking
+                      ? 'Menghubungkan backend inferensi (cold start Render ~30–50 dtk)…'
+                      : 'Mode statis CDN — aktifkan API untuk inferensi live'}
                   </button>
 
                   {liveError && <p className="text-[11.5px] text-[var(--accent-vermilion)]">{liveError}</p>}
